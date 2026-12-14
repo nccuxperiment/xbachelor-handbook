@@ -106,10 +106,6 @@ button { font: inherit; color: inherit; }
 }
 .stage.no-anim, .stage.no-anim .leaf { transition: none !important; }
 .book { position: relative; width: 100%; height: 100%; }
-/* Perspective only while a page turns. With it on, Chrome paints the pages as
-   bitmaps and stretches them to the fit-to-window scale, which blurs the text
-   on standard-resolution screens. Resting pages lie flat, so nothing shifts. */
-.book.turning { perspective: 2800px; }
 .mode-single .book, .mode-mobile .book { clip-path: inset(-60px 0 -60px 0); }
 
 .leaf {
@@ -122,6 +118,16 @@ button { font: inherit; color: inherit; }
 .mode-single .leaf, .mode-mobile .leaf { left: 0; width: 100%; }
 .leaf.flipped { transform: rotateY(-180deg); }
 .mode-single .leaf.flipped, .mode-mobile .leaf.flipped { transform: rotateY(-120deg); }
+/* Perspective only on the leaf that is turning, inside its own transform.
+   Anything under perspective is painted as a bitmap and stretched to the
+   fit-to-window scale, which blurs text on standard-resolution screens, so the
+   pages at rest, including the two either side of a turn, stay out of it.
+   The vanishing point is where a book-wide perspective would put it: the spine
+   of a spread (the leaf's left edge), the centre of a single page. */
+.leaf.turning { transform: perspective(2800px) rotateY(0deg); }
+.leaf.turning.flipped { transform: perspective(2800px) rotateY(-180deg); }
+.mode-single .leaf.turning, .mode-mobile .leaf.turning { transform: translateX(50%) perspective(2800px) translateX(-50%) rotateY(0deg); }
+.mode-single .leaf.turning.flipped, .mode-mobile .leaf.turning.flipped { transform: translateX(50%) perspective(2800px) translateX(-50%) rotateY(-120deg); }
 
 .face {
   position: absolute; inset: 0;
@@ -1451,30 +1457,39 @@ button { font: inherit; color: inherit; }
       leaf.style.zIndex = z;
       leaf.style.visibility = leaf._busy || (i >= S.cur - 2 && i <= S.cur + 1) ? '' : 'hidden';
     });
-    book.classList.toggle('turning', S.leaves.some((leaf) => leaf._busy));   // see .book.turning in book.css
+  }
+
+  // Change a leaf's classes without animating the change.
+  function inPlace(leaf, change) {
+    leaf.style.transition = 'none';
+    change();
+    void leaf.offsetWidth;
+    leaf.style.transition = '';
   }
 
   function turn(leaf, fwd, animate, delay) {
     clearTimeout(leaf._t);
-    leaf.classList.remove('turning', 'fwd', 'rev');
     if (!animate) {
-      leaf.style.transition = 'none';
-      leaf.classList.toggle('flipped', fwd);
-      void leaf.offsetWidth;
-      leaf.style.transition = '';
+      inPlace(leaf, () => {
+        leaf.classList.remove('turning', 'fwd', 'rev');
+        leaf.classList.toggle('flipped', fwd);
+      });
       leaf._busy = false;
       return;
     }
+    // .turning adds perspective (see book.css); switch it on in the same pose.
+    // A leaf already turning keeps it, so reversing mid-turn stays smooth.
+    if (!leaf._busy) inPlace(leaf, () => leaf.classList.add('turning'));
+    leaf.classList.remove('fwd', 'rev');
     void leaf.offsetWidth;                       // restart the shading animation
     leaf.style.transitionDelay = delay + 'ms';
     leaf.style.setProperty('--delay', delay + 'ms');
-    leaf.classList.add('turning', fwd ? 'fwd' : 'rev');
+    leaf.classList.add(fwd ? 'fwd' : 'rev');
     leaf.classList.toggle('flipped', fwd);
     leaf._busy = true;
     leaf._t = setTimeout(() => {
       leaf._busy = false;
-      leaf.classList.remove('turning', 'fwd', 'rev');
-      leaf.style.transitionDelay = '';
+      inPlace(leaf, () => leaf.classList.remove('turning', 'fwd', 'rev'));   // flat again, same pose
       restack();
     }, TURN_MS + delay + 80);
   }
