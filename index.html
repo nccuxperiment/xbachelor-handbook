@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>校學士學生手冊｜國立政治大學 Ｘ實驗學院 校學士辦公室</title>
 <meta name="description" content="國立政治大學校學士（跨領域學士學位）學生手冊：制度緣起、修業規定、申請方式、修業流程與資源。">
+<!-- Noto Sans TC for computers without PingFang TC (Windows). Browsers only
+     download the font files when PingFang TC is missing. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;800&display=swap">
 <style>
 /* 校學士學生手冊 — flipbook styles.
    Pages are laid out in one of two geometries:
@@ -1615,8 +1620,29 @@ button { font: inherit; color: inherit; }
 
   /* ------------------------------------------------------------------ */
 
+  // Without PingFang TC (Windows) the text uses the web font Noto Sans TC. The book
+  // text sits in <template>s, which never render, so its font files would only
+  // start loading after the pages were cut, and the swap could push lines off a
+  // page. Load every file the text needs first; with PingFang TC, load nothing.
+  async function loadWebFont() {
+    if (!document.fonts || !document.fonts.load) return;
+    const probe = el('span');
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;font-size:40px;font-family:monospace';
+    probe.textContent = 'mmmmwwwwiiii';
+    document.body.appendChild(probe);
+    const plain = probe.offsetWidth;
+    probe.style.fontFamily = '"PingFang TC", monospace';
+    const hasPingFang = probe.offsetWidth !== plain;
+    probe.remove();
+    if (hasPingFang) return;
+    const all = document.body.textContent + Array.from(document.querySelectorAll('template')).map((t) => t.content.textContent).join('');
+    const text = Array.from(new Set(all.replace(/\s/g, ''))).join('') + '0123456789';
+    await Promise.all(['400', '700', '800'].map((w) => document.fonts.load(`${w} 16px "Noto Sans TC"`, text).catch(() => {})));
+  }
+
   async function init() {
     if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch (e) { /* ignore */ } }
+    await loadWebFont();
     S.a5 = paginate({ cls: 'geo-a5', vars: null, even: true });
 
     // print copy: A5 pages with real ids, so the PDF's table of contents links work
